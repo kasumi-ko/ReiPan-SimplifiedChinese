@@ -22,6 +22,7 @@
 #include "ingame/plyr/unit_ctl.h"       // GetMidPos, UnitGetTrgtRot
 #include "reipan/os/reipan_rand.h"      // ReiPan_Rand, REIPAN_RAND_MAXF
 #include "sdk/libvu0.h"
+#include "system/os/system.h"           // kGameTicksPerDiscFrame
 
 // The number of table rows (DmgCamShotInit scans 0x57) and of shots one
 // kind may gather (the work below holds 16; no kind has more than 9).
@@ -185,7 +186,9 @@ void DmgCamShotInit(s_char kind, APPROACH_CAMERA *app)
     }
 
     dmg_cam_cur  = 0;
-    dmg_cam_time = DmgCamRand01() * 60.0f + 90.0f;          /* rdata 0x36bb64, 0x36bb68 */
+    // 90..150 original 30 Hz frames, counted down once per game tick by
+    // DmgCamShotMain; keep the authored wall-clock length at native 60 Hz.
+    dmg_cam_time = (DmgCamRand01() * 60.0f + 90.0f) * kGameTicksPerDiscFrame;   /* rdata 0x36bb64, 0x36bb68 */
 
     if (dmg_cam_shot_num == 0 || DmgCamShotNext(app) == 0)
     {
@@ -316,7 +319,7 @@ static int DmgCamShotNext(APPROACH_CAMERA *app)
     int found = 0;
     int idx;
 
-    dmg_cam_time = DmgCamRand01() * 60.0f + 90.0f;          /* rdata 0x36bb70, 0x36bb74 */
+    dmg_cam_time = (DmgCamRand01() * 60.0f + 90.0f) * kGameTicksPerDiscFrame;   /* rdata 0x36bb70, 0x36bb74 */
 
     if (dmg_cam_shot_num == 0)
     {

@@ -1220,9 +1220,18 @@ void EJobC11(ENEALG_WRK *alg)
     EaNext(alg);
 }
 
-// 0x12  loop[0] = the frames of the current anime left after <u16 frame>
-// (0 past its end).
+// 0x12  loop[0] = the game ticks left of the current anime after
+// <u16 frame> (0 past its end).
 // FF3 0x0018bd38
+//
+// The operand and the anime length are original 30 Hz frames, while the
+// loop counters (0x0a / 0x11 / 0xaa / 0xab, EJobC11, ...) are decremented
+// once per game tick.  At native 60 Hz a raw frame count therefore expires
+// in half the animation: the Kuze family head's action (the appearance /
+// camera-cut beat) then runs its later beats while the anime is still
+// winding up.  Convert the remaining frames to ticks with the same scale the
+// anime playback uses.
+// Genuine 30 Hz keeps the original raw count (including PAL).
 
 void EJobC12(ENEALG_WRK *alg)
 {
@@ -1230,7 +1239,12 @@ void EJobC12(ENEALG_WRK *alg)
     u_int len   = (u_int)EneGetAnimeLength(EaEne(alg)) & 0xffff;
 
     if (frame < len)
-        alg->loop[0] = (float)(int)(len - frame);
+    {
+        if (kGameTicksPerDiscFrame > 1)
+            alg->loop[0] = (float)(int)(len - frame) / GetFrameTimeScale();
+        else
+            alg->loop[0] = (float)(int)(len - frame);
+    }
     else
         alg->loop[0] = 0.0f;
     EaNext(alg);

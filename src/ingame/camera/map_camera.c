@@ -1168,7 +1168,15 @@ static void PlyrDamageCameraFollow(void)
     sceVu0FVECTOR    dir;
     sceVu0FVECTOR    a;
     sceVu0FVECTOR    b;
-    float            t = (APPROACH_MOVE_FRAME - apcm->cnt) / APPROACH_MOVE_FRAME;
+    // cnt is counted in game ticks (PlyrApproachMoveFrames), not in original
+    // 30 Hz frames.  At native 60 Hz the old (29 - cnt) / 29 started at -1:
+    // the first half of the slide ran outside the authored path before the
+    // framing settled.  Keep the 30 Hz formula exactly and use the same tick
+    // count as the initialiser at native 60 Hz.
+    float            move = (kGameTicksPerDiscFrame > 1)
+                          ? APPROACH_MOVE_FRAME / GetFrameTimeScale()
+                          : APPROACH_MOVE_FRAME;
+    float            t = (move - apcm->cnt) / move;
     float            len;
 
     if (PlyrDamageCameraLost(apcm))

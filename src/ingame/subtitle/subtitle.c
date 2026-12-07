@@ -33,6 +33,7 @@
 #include "ingame/ingame_wrk.h"                  // ingame_wrk
 #include "ingame/menu/anim_2d.h"                // LayoutAnimIsAnyVisible
 #include "ingame/plyr/player.h"                 // PLYR_WRK, PLYR_FLG_800000
+#include "outgame/option.h"                     // GetOptionWrk (the CHS voice-caption guard)
 #include "system/eeiop/cd_file_dat.h"           // SUBTITLE_OBJ
 #include "system/eeiop/cddat.h"                 // GetFileSize
 #include "system/eeiop/snd_3d.h"                // SND_3D_SET
@@ -193,6 +194,17 @@ static void SubTitleUpdateStreamPosition(int stream_id, int obj_type, int obj_id
     }
 }
 
+#ifdef REIPAN_SLPS_25544_CHS
+// The supplemental voice caption lives outside SubTitleCtrl, so SubTitleIsEnd
+// stays 1 and RadioDraw would draw a second (white) caption over it. This is
+// the same state SubTitleMain uses to decide that the caption is up: the
+// option is on and one of the two stream slots has a cue at its position.
+int SubTitleVoiceCaptionActive(void)
+{
+    return GetOptionWrk()->now.subtitle != 0 && SlpsVoiceCaptionHasCue();
+}
+#endif
+
 // FF3 0x002591c0.
 // callcheck: GetObjectPos, StreamAutoSetPosition (in SubTitleUpdateStreamPosition, which FF3 inlines)
 
@@ -207,7 +219,11 @@ void SubTitleMain(int subtitle_on, int check_disp)
          ctrl->pSubTitleData->MsgData[0].MsgId == SUBTITLE_MSG_HOLD);
     if (subtitle_on && audio_only)
     {
-        const bool dialogue = check_disp != 0 && MsgIsPageWait() != 0;
+        // MsgIsPageWait is 0 on a single-page or last-page message, while the
+        // event message window (layout type 5) is still on screen. Either one
+        // puts the voice caption above the dialogue, off the shared y 0x17c.
+        const bool dialogue = check_disp != 0 &&
+            (MsgIsPageWait() != 0 || LayoutAnimFindType(5) != nullptr);
         SlpsDrawVoiceCaption(dialogue ? SUBTITLE_ABOVE_DIALOG_Y : SUBTITLE_DISP_Y, SUBTITLE_MSG_COL);
     }
 #endif

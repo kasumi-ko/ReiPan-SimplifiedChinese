@@ -1873,6 +1873,7 @@ void PlyrCrawlMove(void)
     PLYR_WRK *plyr = ingame_wrk.plyr_wrk;
     u_char    x, y;
     float     fx, fy, turn, speed;
+    float     mouse_yaw = 0.0f, mouse_pitch = 0.0f;
 
     GetStickRaw(2, &x, &y);
     if ((u_int)(ingame_wrk.plyr_wrk->mode - 1) < 4 || IsLockTblOn(3))
@@ -1882,6 +1883,16 @@ void PlyrCrawlMove(void)
         ingame_wrk.plyr_wrk->flags2 &= ~(u_long)3;
         return;
     }
+
+    // PC: the crawl camera follows the player's facing and finder_pitch and
+    // the pad only turns it; the mouse turns and tilts it too, at the same
+    // 0.6 rate the finder gives the mouse while crawling.
+    ReiPan_GameMouseRequestLook();
+    ReiPan_GameMouseLook(&mouse_yaw, &mouse_pitch);
+    if (GetOptionWrk()->now.b09 == 1)
+        mouse_pitch = -mouse_pitch;
+    mouse_yaw *= 0.600000024f;
+    mouse_pitch *= 0.600000024f;
 
     if (GetOptionWrk()->now.b11 == 1)
     {
@@ -1908,11 +1919,21 @@ void PlyrCrawlMove(void)
         turn = CheckPadNowPlaySe(pad_key[PAD_KEY_05], -1, 0) ? 0.0698131695f : 0.0383972414f;
         turn *= fx;
     }
-    plyr->turn[1] = turn * 0.600000024f / kGameTicksPerDiscFrame;
+    // The pad's turn is brought to the disc frame's 30 Hz step; the mouse was
+    // already latched once for this read, so it is added after that division.
+    plyr->turn[1] = turn * 0.600000024f / kGameTicksPerDiscFrame + mouse_yaw;
     RotLimitChk(&plyr->turn[1]);
 
     if (ingame_wrk.plyr_wrk->status == 4)
         return;
+
+    // FinderViewCameraCtrl aims the crawl camera with finder_pitch, so the
+    // mouse tilt goes there, in the finder's +/-60 degree range.
+    plyr->finder_pitch += mouse_pitch;
+    if (plyr->finder_pitch > 1.04719746f)
+        plyr->finder_pitch = 1.04719746f;
+    if (plyr->finder_pitch < -1.04719746f)
+        plyr->finder_pitch = -1.04719746f;
 
     fy = (float)y - 128.0f;
     if (fabsf(fy) >= 90.0f)

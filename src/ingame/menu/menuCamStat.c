@@ -584,8 +584,37 @@ static void MenuCamStatMouse(CmenuCamStat *cs)
         }
         break;
     case MENU_CAM_STAT_FILM:
-        ReiPan_MenuMouseConfirm();      // the wheel changes the film, a click takes it
+    {
+        // The two arrows drawn only while the film is picked (items 0x457 /
+        // 0x3fa) step the same grid the d-pad does; anywhere else a click
+        // still confirms back to the top as before.
+        static const int arrow_item[2] = { 0x457, 0x3fa };
+        ReiPan_MenuBox    arrow[2];
+        int               have[2];
+        int               left;
+
+        ReiPan_MenuMouseBegin(0, nullptr);
+        have[0] = ReiPan_MenuMouseItemBox(cs->handle, arrow_item[0], &arrow[0]);
+        have[1] = ReiPan_MenuMouseItemBox(cs->handle, arrow_item[1], &arrow[1]);
+
+        if (have[0] && have[1])
+            left = arrow[0].x <= arrow[1].x ? 0 : 1;
+        else if (have[0])
+            left = arrow[0].x + arrow[0].w * 0.5f < 320.0f ? 0 : 1;
+        else if (have[1])
+            left = arrow[1].x + arrow[1].w * 0.5f < 320.0f ? 1 : 0;
+        else
+            left = 0;                   // no arrow drawn: Confirm handles the click
+
+        for (int i = 0; i < 2; i++)
+        {
+            if (have[i])
+                ReiPan_MenuMouseButton(arrow[i].x, arrow[i].y, arrow[i].w, arrow[i].h,
+                                       i == left ? REIPAN_MENU_LEFT : REIPAN_MENU_RIGHT);
+        }
+        ReiPan_MenuMouseConfirm();      // the wheel changes the film, a click elsewhere takes it
         break;
+    }
     case MENU_CAM_STAT_SLOT:
         for (int i = 0; i < LENS_SLOT_NUM; i++)
         {

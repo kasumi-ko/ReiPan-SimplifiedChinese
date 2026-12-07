@@ -22,8 +22,9 @@ extern "C" {
  *   Previous / next film       the d-pad's film change (GetDirTrg 0 / 1),
  *                              whichever control the options give it.
  *
- * Only in the game's play phases (Story_Normal and the photo after a shot),
- * and the raise only when the player could raise it from the pad.
+ * Only in the game's play phases (Story_Normal, the photo after a shot and
+ * Story_Door_Open), and the raise only when the player could raise it from
+ * the pad.
  */
 
 /* The FF2-internal pad bits the mouse holds down this read, OR'd into port

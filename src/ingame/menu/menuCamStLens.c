@@ -394,9 +394,17 @@ static int MenuCamStLensStepTop(STEP_SEQ *seq)
     sl->csr_spr[0]->SetPos(0, (short)pos);
     sl->csr_spr[1]->SetPos(0, (short)pos);
 
+    const int moved = (cw->item.flags & CSR_EV_MOVED) != 0;
+    // A mouse click asks for the cell and queues CROSS (or TRIANGLE); if the
+    // press and the cursor move land on the same read, let the press through.
+    // A move of the pad alone keeps the one-frame hold-back, as it did before.
+    const int clicked = ReiPan_MenuMouseHeld(REIPAN_MENU_CROSS) != 0
+                        || ReiPan_MenuMouseHeld(REIPAN_MENU_TRIANGLE) != 0;
+
     sl->grid.Move();
     int page = sl->grid.axis[0].cur;
-    if (cw->item.flags & CSR_EV_MOVED)
+
+    if (moved && (!clicked || page != 0))
         return STEP_CONT;
 
     if (page != 0)

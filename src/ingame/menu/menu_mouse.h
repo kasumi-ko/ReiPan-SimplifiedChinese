@@ -111,7 +111,8 @@ void MenuMousePoll(void);
 
 // From the pad checks: outside free play, whatever tests OK or cancel is a menu,
 // so right click, Enter and Backspace work on it, hook of its own or not. In
-// free play those buttons are the game's (the viewfinder, ...), never the mouse's.
+// free play -- including the door-open phase, where the finder check shares
+// cancel's pad bit -- those buttons are the game's, never the mouse's.
 void MenuMouseAskedPad(u_int mask);
 
 // From CsrPadCtrl: a cursor being updated is a menu, so it has the mouse and

@@ -3147,6 +3147,12 @@ int PlyrIsHeldBy(ENE_WRK *ene)
 // The hit camera by attacker kind: three camera values, the point (between
 // the two, or the player for kinds 9 and 12) and dmg_time.
 // FF3 0x00234ac8 (FF3-only).
+//
+// dmg_time is in original 30 Hz frames; PlayerMain counts it down with
+// PlyrGaugeTimeStep(), one per game tick.  At native 60 Hz the red negative
+// flash and the delayed damage would otherwise land at half the authored
+// delay, i.e. before a late attack animation reaches its strike.  Store the
+// duration in game ticks instead; 30 Hz is unchanged.
 
 void PlyrDamageCameraReq(ENE_WRK *ene)
 {
@@ -3173,7 +3179,7 @@ void PlyrDamageCameraReq(ENE_WRK *ene)
     default:                            // 13, 16..
         return;
     }
-    ingame_wrk.plyr_wrk->dmg_time = t;
+    ingame_wrk.plyr_wrk->dmg_time = t * kGameTicksPerDiscFrame;
     ReqPlyrDamageCameraCtrl(a, b, c, at, ene);
 }
 
@@ -3627,7 +3633,8 @@ void PlyrActionCtrl(void)
                     PlyrMode10End(ingame_wrk.plyr_wrk);
             }
         }
-        else if (CheckPadTrgPlaySe(pad_key[PAD_KEY_CANCEL], -1, 0) != 0 && PlyrIsMode10(ingame_wrk.plyr_wrk))
+        else if (PlyrIsMode10(ingame_wrk.plyr_wrk)
+                 && CheckPadTrgPlaySe(pad_key[PAD_KEY_CANCEL], -1, 0) != 0)
         {
             PlyrMode10End(ingame_wrk.plyr_wrk);
         }

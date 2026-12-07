@@ -342,7 +342,9 @@ void RadioMain(void)
 }
 
 // The captions, unless the radio lock, phase 0x21, the viewfinder, a
-// chapter title, a layout animation or a subtitle is up.
+// chapter title, a layout animation or a subtitle is up. The SLPS Chinese
+// voice caption is a separate layer from SubTitleCtrl, so it needs its own
+// guard: both it and this caption use MovieTitleDispMain's y 0x17c.
 // FF3 0x0024d718
 void RadioDraw(void)
 {
@@ -359,6 +361,10 @@ void RadioDraw(void)
         return;
     if (EvChapterDispIsActive() != 0 || LayoutAnimIsAnyVisible() != 0 || SubTitleIsEnd() == 0)
         return;
+#ifdef REIPAN_SLPS_25544_CHS
+    if (SubTitleVoiceCaptionActive() != 0)
+        return;
+#endif
 
     for (i = 0; i < RADIO_SLOT_NUM; i++)
     {

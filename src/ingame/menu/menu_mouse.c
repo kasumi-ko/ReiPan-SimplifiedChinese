@@ -579,16 +579,29 @@ static void MenuMouseChoices(int sel, int handle)
 
 #define MM_PHASE_NORMAL 32              // Story_Normal: Rei walks
 #define MM_PHASE_PHOTO  33              // Story_Photo: the shot just taken
+#define MM_PHASE_DOOR   34              // Story_Door_Open: the door and the walk through
+
+// A phase in which the game itself reads OK / cancel.  Those presses are the
+// player's, not a menu's: in Story_Door_Open the player's finder and action
+// checks run every frame, and the finder button shares its mask with cancel,
+// so claiming the mouse here would take the look away until the camera-up
+// path stopped asking.
+static int MenuMouseIsPlay(void)
+{
+    const GPHASE_NODE *leaf = GetGPhaseCtrl()->leaf;
+
+    if (leaf == nullptr)
+        return 0;
+    return leaf->id == MM_PHASE_NORMAL || leaf->id == MM_PHASE_PHOTO ||
+           leaf->id == MM_PHASE_DOOR || MenuMouseIsPeeping();
+}
 
 void MenuMouseAskedPad(u_int mask)
 {
     if ((mask & (pad_key[PAD_KEY_OK] | pad_key[PAD_KEY_CANCEL])) == 0)
         return;
 
-    const GPHASE_CTRL *ctrl = GetGPhaseCtrl();
-
-    if (ctrl->leaf != nullptr && ctrl->leaf->id != MM_PHASE_NORMAL &&
-        ctrl->leaf->id != MM_PHASE_PHOTO && !MenuMouseIsPeeping())
+    if (GetGPhaseCtrl()->leaf != nullptr && !MenuMouseIsPlay())
         ReiPan_MenuMouseBegin(0, nullptr);
 }
 

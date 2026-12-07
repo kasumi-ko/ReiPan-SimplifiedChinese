@@ -18,10 +18,12 @@
 namespace
 {
 
-/* The play phases (menu_mouse.c's): Story_Normal, where she walks, and
- * Story_Photo, the shot just taken. */
+/* The play phases (menu_mouse.c's): Story_Normal, where she walks, Story_Photo,
+ * the shot just taken, and Story_Door_Open, where the door plays out and the
+ * player can still walk through it. */
 constexpr int kPhaseNormal = 32;
 constexpr int kPhasePhoto = 33;
+constexpr int kPhaseDoor = 34;
 constexpr int kPhasePeeping = 45;
 
 /* One-shot presses waiting, as pad bits: each is held for one read and then
@@ -69,6 +71,7 @@ int InPlay()
         return 0;
     }
     return ctrl->leaf->id == kPhaseNormal || ctrl->leaf->id == kPhasePhoto ||
+           ctrl->leaf->id == kPhaseDoor ||
            (ctrl->leaf->id == kPhasePeeping && PeepStateIsLook());
 }
 

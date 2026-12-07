@@ -35,6 +35,30 @@ CaptionCue *FindCaption(CaptionCue (&cues)[N], int resource, int position)
     }
     return nullptr;
 }
+
+// The voice cue now playing, choosing the stream whose cue started first. The
+// drawing path and RadioDraw's duplicate-caption guard must agree, so both
+// use this one lookup (voice_cues is sorted by resource, then start).
+CaptionCue *FindVoiceCaption(int *position)
+{
+    CaptionCue *caption = nullptr;
+    int elapsed = -1;
+    for (int slot = 0; slot < 2; ++slot)
+    {
+        int file, now;
+        if (!SndStreamGetCaptionPosition(slot, &file, &now))
+            continue;
+        CaptionCue *cue = FindCaption(voice_cues, file, now);
+        if (cue != nullptr && (caption == nullptr || now < elapsed))
+        {
+            caption = cue;
+            elapsed = now;
+        }
+    }
+    if (position != nullptr)
+        *position = elapsed;
+    return caption;
+}
 }
 
 bool SlpsDrawSceneCaption(int scene, int frame)
@@ -56,22 +80,15 @@ bool SlpsDrawSceneCaption(int scene, int frame)
     return true;
 }
 
+bool SlpsVoiceCaptionHasCue(void)
+{
+    return FindVoiceCaption(nullptr) != nullptr;
+}
+
 void SlpsDrawVoiceCaption(int y, int color)
 {
-    CaptionCue *caption = nullptr;
     int elapsed = -1;
-    for (int slot = 0; slot < 2; ++slot)
-    {
-        int file, position;
-        if (!SndStreamGetCaptionPosition(slot, &file, &position))
-            continue;
-        CaptionCue *cue = FindCaption(voice_cues, file, position);
-        if (cue != nullptr && (caption == nullptr || position < elapsed))
-        {
-            caption = cue;
-            elapsed = position;
-        }
-    }
+    CaptionCue *caption = FindVoiceCaption(&elapsed);
 
     static const bool trace = std::getenv("REIPAN_TRACE_SUBTITLES") != nullptr;
     static const CaptionCue *last = nullptr;

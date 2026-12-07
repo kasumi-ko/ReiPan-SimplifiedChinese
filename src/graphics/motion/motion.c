@@ -1929,10 +1929,18 @@ void ClothMotion::Calc(int collide)
     int            pass;
     int            i;
     float          limit;
+    float          step;
 
     if (num_point <= 0 || calc_off != 0)
         return;
     sceVu0UnitMatrix(unit);
+
+    // PC/native 60: Pose() runs this solver once per disc frame, but
+    // GetFrameTimeScale() is 0.5 at native 60 Hz (it describes one game tick,
+    // not the disc frame the solver now steps).  Use the authored 30 Hz step
+    // (speed) for the solver so gravity, wind and link corrections keep their
+    // original per-frame strength.  30 Hz keeps GetStep() unchanged.
+    step = (kGameTicksPerDiscFrame > 1) ? speed : GetStep();
 
     nbone = 1;
     coord = cloth_obj->GetCoord(((CLOTH_HEAD *)data->GetCloth(no))->mesh);
@@ -2017,8 +2025,8 @@ void ClothMotion::Calc(int collide)
         if (pt->off != 0)
             continue;
         ClothAddXYZ(pt->force, param->gravity);
-        if (GetStep() < 2.0f)                       // sdata 0x371360
-            ClothScaleXYZ(pt->force, GetStep());
+        if (step < 2.0f)                            // sdata 0x371360
+            ClothScaleXYZ(pt->force, step);
         ClothAddXYZ(pt->move, pt->force);
         ClothAddXYZ(pt->pos, pt->move);
     }
@@ -2030,8 +2038,8 @@ void ClothMotion::Calc(int collide)
         {
             if (point[i].off != 0)
                 continue;
-            if (GetStep() < 2.0f)                   // sdata 0x371360
-                ClothScaleXYZ(point[i].force, GetStep());
+            if (step < 2.0f)                        // sdata 0x371360
+                ClothScaleXYZ(point[i].force, step);
             ClothAddXYZ(point[i].pos, point[i].force);
         }
         if (collide != 0)
@@ -2209,27 +2217,37 @@ void ClothMotion::WriteVertex()
 // a cloth with mask bit 2 --, a requested reset done (and resettled unless
 // a movie phase shows a type 2 cloth), and the mesh written.
 // FF3 0x002162b8 (vtable +0x18)
+//
+// PC/native 60: the solver's gravity, stiffness and damping are authored
+// for one 30 Hz disc frame.  The host calls Pose() every game tick, so two
+// solver steps per disc frame double the effective force and the room's
+// new door / window curtains visibly shake when their first (settling) step
+// runs.  Keep the original one-step-per-disc-frame cadence at native 60 Hz;
+// the mesh written by a step stays valid until the next one, as it does on
+// the PS2.  30 Hz is unchanged.
 // callcheck: ClothMotionCalc, ClothMotionReset (members); ClothMotionWriteVertex (a tail jump in FF3)
 
 void ClothMotion::Pose()
 {
     int i;
+    // The authored settle is 30 NTSC / 25 PAL frames.  At native 60 Hz the
+    // solver now runs one full 30 Hz step per disc frame (Calc uses `speed`,
+    // not the 0.5 tick scale), so 30 steps give the NTSC force budget in
+    // either region; 25 PAL steps would under-settle by a sixth and the
+    // freshly shown curtain would still swing.  Genuine 30 Hz keeps the
+    // original per-region count.
+    const int settle_steps = (kGameTicksPerDiscFrame > 1 || GetPALMode() == 0) ? 30 : 25;
+
+    // The first (settling) call must not be postponed to the next disc
+    // frame: run it on whichever tick the cloth first appears.
+    if (settled != 0 && kGameTicksPerDiscFrame > 1
+        && (GetSysWrk()->count % kGameTicksPerDiscFrame) != 0)
+        return;
 
     if (settled == 0)
     {
-        for (i = 0;; i++)
-        {
-            if (GetPALMode() != 0)
-            {
-                if (i > 24)
-                    break;
-            }
-            else if (i > 29)
-            {
-                break;
-            }
+        for (i = 0; i < settle_steps; i++)
             Calc(0);
-        }
         settled = 1;
         return;
     }
@@ -2252,19 +2270,8 @@ void ClothMotion::Pose()
         reset_req = 0;
         if (IsMoviePhase() == 0 || param->type != CLOTH_TYPE_TWO_BONE)
         {
-            for (i = 0;; i++)
-            {
-                if (GetPALMode() != 0)
-                {
-                    if (i > 24)
-                        break;
-                }
-                else if (i > 29)
-                {
-                    break;
-                }
+            for (i = 0; i < settle_steps; i++)
                 Calc(0);
-            }
         }
     }
     WriteVertex();

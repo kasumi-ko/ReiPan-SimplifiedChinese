@@ -25,6 +25,7 @@
 #include "ingame/ingame.h"              // draw_en_37127c
 #include "reipan/os/reipan_rand.h"      // ReiPan_Rand, REIPAN_RAND_MAXF
 #include "system/os/sys_heap.h"         // GetSystemHeapWrkP
+#include "system/os/system.h"           // GetSysWrk, kGameTicksPerDiscFrame
 
 // data 0x32d6c0, built before main by the file's static initializer
 // (0x20f648 / _GLOBAL__I_ 0x20f6c0 / _GLOBAL__D_ 0x20f6e0).
@@ -256,6 +257,14 @@ ModelCcs::~ModelCcs()
 // pinned points go back to rest; the velocity becomes the damped motion of
 // the step. Then the SGD coordinates.
 // FF3 0x0020f920
+//
+// PC/native 60: this is a 30 Hz integrator.  Its point forces, the 0.5 link
+// stiffness and the wind phases all assume one call per disc frame.  At
+// native 60 Hz the host calls it twice per frame, doubling gravity and wind
+// and making the long hair (ModelCcs "ccs" chains, e.g. the shrine maidens'
+// hair in Hour XI) stretch away from the scalp until it reads as bald.  Run
+// the solver once per disc frame exactly as the ROM does; the coordinate
+// matrices it writes remain valid for the skipped tick.  30 Hz is unchanged.
 
 void ModelCcs::Update()
 {
@@ -269,12 +278,21 @@ void ModelCcs::Update()
     SGDCOORDINATE *c;
     static const float zero[4] = { 0.0f, 0.0f, 0.0f, 0.0f };   // PC: no coordinates
 
+    const int first = (reset != 0);
+
     if (reset != 0)
     {
         Reset();
         reset = 0;
     }
     if (stop != 0)
+        return;
+
+    // A reset / first placement writes the coordinate matrices; do not defer
+    // it to the next disc frame.  Only the repeated integration is held to
+    // the original 30 Hz cadence.
+    if (!first && kGameTicksPerDiscFrame > 1
+        && (GetSysWrk()->count % kGameTicksPerDiscFrame) != 0)
         return;
 
     CalcWind();

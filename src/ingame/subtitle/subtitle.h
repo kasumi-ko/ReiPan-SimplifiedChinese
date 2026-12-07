@@ -102,6 +102,13 @@ void SubTitleMain(int subtitle_on, int check_disp);             // FF3 0x002591c
 
 // The request forms: all go through SubTitleReqSub and differ in where the
 // voice is heard from and whether the stream is theirs to start.
+#ifdef REIPAN_SLPS_25544_CHS
+// 1 when SubTitleMain would draw the supplemental voice caption this frame
+// (subtitles on and a playing stream has a cue): RadioDraw hides its own
+// caption then, as it already does for a native subtitle.
+int  SubTitleVoiceCaptionActive(void);
+#endif
+
 void SubTitleReq(int kind, int no);                             // FF3 0x00259430: no position
 void SubTitleReq3D(int kind, int no, float *pos);               // FF3 0x00259458: at a point
 void SubTitleReq3DObj(int kind, int no, int obj_type, int obj_id);  // FF3 0x00259490: following an object
