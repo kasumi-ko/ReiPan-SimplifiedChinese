@@ -1679,7 +1679,7 @@ void EJobC27(ENEALG_WRK *alg)
         if (left < 1)
             alg->loop[0] = 0.0f;
         else
-            alg->loop[0] = (float)left / GetFrameTimeScale();
+            alg->loop[0] = (float)left / (GetFrameTimeScale() * (float)kGameTicksPerDiscFrame);
     }
     EaNext(alg);
 }
