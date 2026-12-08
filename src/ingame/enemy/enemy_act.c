@@ -3883,16 +3883,27 @@ void EJobB2A(ENEALG_WRK *alg)
     EaNext(alg);
 }
 
-// 0xcb  <u16 jump>: jump once flags 0x40000000 is set.
+// 0xcb  <u16 jump>: jump once flags 0x40000000 is set. At native 60 Hz the
+// animation flag lasts one game tick, while the script's C02 retry waits two
+// ticks. Retry this opcode on the next tick when the flag is absent so the
+// one-tick command cannot be missed.
 // FF3 0x00192780
 
 void EJobB2B(ENEALG_WRK *alg)
 {
-    u_short jump = EaGetU16(alg);
+    ENE_WRK *ene  = EaEne(alg);
+    u_short  jump = EaGetU16(alg);
 
-    if ((EaEne(alg)->flags & 0x40000000) != 0)
+    if ((ene->flags & 0x40000000) != 0)
+    {
         EaJumpTo(alg, jump);
-    EaNext(alg);
+        EaNext(alg);
+        return;
+    }
+
+    alg->comm_add  = alg->cur;
+    alg->pos_no    = 0;
+    alg->wait_time = ene->step > 0.0f ? ene->step : 1.0f;
 }
 
 // 0xcc  <u8 arm> <u16 jump>: an arm sweep hits the player: the arm (0:
