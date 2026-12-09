@@ -498,7 +498,9 @@ public:
 // pair each (bone 0, bone 1): the bones' world matrices, their rotations, the
 // inverses of the world matrices and the inverse rotations (the step stores
 // the rotations again there; nothing reads them), then bone 1's matrix in
-// bone 0's space (ClothMotion::WriteVertex).
+// bone 0's space (ClothMotion::WriteVertex).  Native60 held ticks may refresh
+// the final bone-1 projection or a display-only half-step for single-bone
+// cloth, without changing the solver matrices or point state.
 enum
 {
     CLOTH_MAT_WORLD = 0,
@@ -539,6 +541,8 @@ public:
     void Calc(int collide);
     void CalcWind();                            // FF3 0x002bdd90 (out-of-line inline)
     void CalcLink();                            // FF3 0x002bdba0 (out-of-line inline)
+    void RefreshBone1();                        // native60 held tick: current bone-1 projection only
+    void WriteVertexHeld();                     // native60 held tick: one-bone display midpoint
     void WriteVertex();                         // FF3 0x002161d8: the points into the mesh
 
     /* 0x28 */ sceVu0FVECTOR *vbuf;             // the mesh's rest vertices (Init)

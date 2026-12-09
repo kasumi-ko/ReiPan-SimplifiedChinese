@@ -2006,7 +2006,10 @@ void ClothMotion::Calc(int collide)
         MotCopyVec(pt->force, cloth_zero);
     }
 
-    if (settled != 0 && follow)
+    // Reset() clears stepped.  The first step after a reset has no previous
+    // root position to follow, so rebaseline vec[2] without shifting the
+    // freshly restored points by the distance from the old placement.
+    if (settled != 0 && follow && stepped != 0)
     {
         for (i = 0; i < 4; i++)
             shift[i] = (bmat[0][3][i] - vec[2][i]) * 0.5f;          // vsub.xyzw, vmulx.xyzw
@@ -2210,6 +2213,60 @@ void ClothMotion::WriteVertex()
     written = 1;
 }
 
+// Rebuild only the relative bone-1 matrix used by two-bone pinned points.
+// Native 60 Hz holds the mass-spring solver to one step per disc frame, but
+// the character bones continue to advance on the intervening tick.  Keeping
+// this projection current removes the one-tick lag without changing the
+// solver's matrices, point velocities, collision cadence or force budget.
+void ClothMotion::RefreshBone1()
+{
+    sceVu0FMATRIX bmat0;
+    sceVu0FMATRIX bmat1;
+    sceVu0FMATRIX inv0;
+    sceVu0FMATRIX rot;
+    sceVu0FMATRIX unit;
+    SGDCOORDINATE *coord;
+
+    if (param->type != CLOTH_TYPE_TWO_BONE
+        && param->type != CLOTH_TYPE_TWO_BONE_F)
+        return;
+
+    coord = cloth_obj->GetCoord(((CLOTH_HEAD *)data->GetCloth(no))->mesh);
+    sceVu0CopyMatrix(bmat0, coord[param->bone[0]].matLocalWorld);
+    sceVu0CopyMatrix(bmat1, coord[param->bone[1]].matLocalWorld);
+    sceVu0UnitMatrix(unit);
+    sceVu0RotMatrixZ(rot, unit,
+                     NormalizeAngle(param->angle * 3.1415927f / 180.0f));
+    ClothAddXYZ(rot[3], coord[param->bone[0]].matCoord[3]);
+    sceVu0MulMatrix(bmat1, bmat1, rot);
+    sceVu0InversMatrix(inv0, bmat0);
+    sceVu0MulMatrix(mat[CLOTH_MAT_BONE1], inv0, bmat1);
+}
+
+// Advance only the displayed free points by half of their last damped solver
+// displacement.  Single-bone room curtains are solved at the authored 30 Hz
+// rate, so a native60 held tick otherwise leaves their whole cloth shape on
+// the previous step.  The physical point, velocity, force and collision state
+// stay untouched for the next Calc().
+void ClothMotion::WriteVertexHeld()
+{
+    PHEAD         *info;
+    sceVu0FVECTOR *dst;
+    int            i;
+
+    info = cloth_obj->GetVectorInfo(((CLOTH_HEAD *)data->GetCloth(no))->mesh);
+    dst  = SgdPtr<sceVu0FVECTOR>(info->pUniqVertex);
+    for (i = 0; i < num_point; i++)
+    {
+        if (point[i].bone != 0 || point[i].off != 0)
+            continue;
+        dst[i][0] = point[i].pos[0] + point[i].move[0] * 0.5f;
+        dst[i][1] = point[i].pos[1] + point[i].move[1] * 0.5f;
+        dst[i][2] = point[i].pos[2] + point[i].move[2] * 0.5f;
+        dst[i][3] = point[i].pos[3];
+    }
+}
+
 // ──────────────────────────────────────────────────────────────────────
 // The first call settles the cloth (25 steps on PAL, 30 on NTSC: a second,
 // no collision) and draws nothing. Then one colliding step a frame --
@@ -2223,8 +2280,8 @@ void ClothMotion::WriteVertex()
 // solver steps per disc frame double the effective force and the room's
 // new door / window curtains visibly shake when their first (settling) step
 // runs.  Keep the original one-step-per-disc-frame cadence at native 60 Hz;
-// the mesh written by a step stays valid until the next one, as it does on
-// the PS2.  30 Hz is unchanged.
+// held ticks may update display vertices without advancing the solver.  30 Hz
+// is unchanged.
 // callcheck: ClothMotionCalc, ClothMotionReset (members); ClothMotionWriteVertex (a tail jump in FF3)
 
 void ClothMotion::Pose()
@@ -2242,7 +2299,22 @@ void ClothMotion::Pose()
     // frame: run it on whichever tick the cloth first appears.
     if (settled != 0 && kGameTicksPerDiscFrame > 1
         && (GetSysWrk()->count % kGameTicksPerDiscFrame) != 0)
+    {
+        if (written != 0 && !(draw_en_371348 == 0 && (param->mask & 2) != 0)
+            && (param->type == CLOTH_TYPE_TWO_BONE
+                || param->type == CLOTH_TYPE_TWO_BONE_F))
+        {
+            RefreshBone1();
+            WriteVertex();
+        }
+        else if (written != 0 && !(draw_en_371348 == 0 && (param->mask & 2) != 0)
+                 && (param->type == CLOTH_TYPE_SHEET
+                     || param->type == CLOTH_TYPE_TUBE))
+        {
+            WriteVertexHeld();
+        }
         return;
+    }
 
     if (settled == 0)
     {
