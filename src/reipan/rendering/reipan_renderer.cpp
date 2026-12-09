@@ -659,6 +659,95 @@ SDL_Window *g_window;
 SDL_Cursor *g_menu_cursor;
 SDL_GPUDevice *g_device;
 
+constexpr Uint64 kCursorIdleHideMs = 2000;
+Uint64 g_cursor_last_activity;
+bool g_cursor_activity_seen;
+bool g_cursor_force_hidden;
+bool g_cursor_applied_visible;
+bool g_cursor_visibility_initialized;
+
+struct CursorVisibilityRequest
+{
+    bool requested_visible;
+    bool applied_visible;
+};
+
+void ApplyCursorVisibilityOnMainThread(void *argument)
+{
+    CursorVisibilityRequest *request =
+        static_cast<CursorVisibilityRequest *>(argument);
+    const bool relative = g_window != nullptr &&
+                          SDL_GetWindowRelativeMouseMode(g_window);
+    request->applied_visible = request->requested_visible && !relative;
+    if (request->applied_visible)
+    {
+        SDL_ShowCursor();
+    }
+    else
+    {
+        SDL_HideCursor();
+    }
+}
+
+void UpdateCursorVisibility()
+{
+    const Uint64 now = SDL_GetTicks();
+    const bool idle = g_cursor_activity_seen &&
+                      now - g_cursor_last_activity >= kCursorIdleHideMs;
+    const bool requested_visible = !g_cursor_force_hidden && !idle;
+    const bool relative = g_window != nullptr &&
+                          SDL_GetWindowRelativeMouseMode(g_window);
+    CursorVisibilityRequest request{requested_visible, false};
+
+    // Relative mouse mode owns the cursor while the camera is being aimed.
+    // The main-thread callback also re-checks it so leaving that mode cannot
+    // reveal a cursor that the idle state says should stay hidden.
+    if (!g_cursor_visibility_initialized ||
+        (requested_visible && !relative) != g_cursor_applied_visible)
+    {
+        ReiPan_HostRunOnMainThread(ApplyCursorVisibilityOnMainThread, &request);
+        g_cursor_applied_visible = request.applied_visible;
+        g_cursor_visibility_initialized = true;
+    }
+}
+
+void NoteCursorActivity(const SDL_Event &event)
+{
+    const Uint64 now = SDL_GetTicks();
+    switch (event.type)
+    {
+    case SDL_EVENT_MOUSE_MOTION:
+        if (event.motion.which != SDL_TOUCH_MOUSEID &&
+            (event.motion.xrel != 0.0f || event.motion.yrel != 0.0f))
+        {
+            g_cursor_last_activity = now;
+            g_cursor_activity_seen = true;
+            g_cursor_force_hidden = false;
+        }
+        break;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    case SDL_EVENT_MOUSE_WHEEL:
+        if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN
+                ? event.button.which != SDL_TOUCH_MOUSEID
+                : event.wheel.which != SDL_TOUCH_MOUSEID)
+        {
+            g_cursor_last_activity = now;
+            g_cursor_activity_seen = true;
+            g_cursor_force_hidden = false;
+        }
+        break;
+    case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+    case SDL_EVENT_WINDOW_FOCUS_LOST:
+        g_cursor_force_hidden = true;
+        break;
+    case SDL_EVENT_WINDOW_FOCUS_GAINED:
+        g_cursor_force_hidden = false;
+        break;
+    default:
+        break;
+    }
+}
+
 /* ------------------------------------------------------------------------
  *  Multisampling.
  *
@@ -4182,6 +4271,7 @@ void PumpEvents()
      * SDL_PollEvent itself when the game runs on the main thread. */
     while (ReiPan_HostPollEvent(&event))
     {
+        NoteCursorActivity(event);
         if (ReiPanRmlOptions::CaptureBindingEvent(event))
         {
             ReiPan_InputPromptEvent(&event);
@@ -4260,6 +4350,7 @@ void PumpEvents()
             }
         }
     }
+    UpdateCursorVisibility();
 }
 
 void InitDefaultUniforms()

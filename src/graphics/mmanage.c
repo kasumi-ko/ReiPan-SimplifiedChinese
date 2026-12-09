@@ -263,8 +263,9 @@ ModelCcs::~ModelCcs()
 // native 60 Hz the host calls it twice per frame, doubling gravity and wind
 // and making the long hair (ModelCcs "ccs" chains, e.g. the shrine maidens'
 // hair in Hour XI) stretch away from the scalp until it reads as bald.  Run
-// the solver once per disc frame exactly as the ROM does; the coordinate
-// matrices it writes remain valid for the skipped tick.  30 Hz is unchanged.
+// the solver once per disc frame.  CalcBoneCoordinate() rebuilds the derived
+// matrices before this call, so a held tick must still call SetCoordinate()
+// after skipping the integration.  30 Hz is unchanged.
 
 void ModelCcs::Update()
 {
@@ -293,7 +294,12 @@ void ModelCcs::Update()
     // the original 30 Hz cadence.
     if (!first && kGameTicksPerDiscFrame > 1
         && (GetSysWrk()->count % kGameTicksPerDiscFrame) != 0)
+    {
+        // CalcBoneCoordinate() has already rebuilt matLocalWorld from
+        // matCoord. Re-apply the held chain pose without stepping the solver.
+        SetCoordinate();
         return;
+    }
 
     CalcWind();
 
