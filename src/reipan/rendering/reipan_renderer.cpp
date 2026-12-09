@@ -10848,6 +10848,9 @@ bool EnsureRenderer()
             }
         }
     }
+    g_cursor_last_activity = SDL_GetTicks();
+    g_cursor_activity_seen = true;
+    g_cursor_force_hidden = false;
     std::atexit(ReiPanUi::Shutdown);
     std::atexit(ReiPanRml::Shutdown);
 
