@@ -31,6 +31,18 @@ if(WIN32 AND EXISTS "${REIPAN_ICON}")
     set(APP_ICON_RESOURCE_WINDOWS "${CMAKE_CURRENT_SOURCE_DIR}/extern/icon.rc")
 endif()
 if(WIN32)
+    set(REIPAN_BUILD_GUIDE "${CMAKE_CURRENT_SOURCE_DIR}/installer/beforeyoubuild.md")
+    if(NOT EXISTS "${REIPAN_BUILD_GUIDE}")
+        message(FATAL_ERROR "Required EXE build guide is missing: ${REIPAN_BUILD_GUIDE}")
+    endif()
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+        "${REIPAN_BUILD_GUIDE}")
+    file(TO_CMAKE_PATH "${REIPAN_BUILD_GUIDE}" REIPAN_BUILD_GUIDE_RC_PATH)
+    file(SHA256 "${REIPAN_BUILD_GUIDE}" REIPAN_BUILD_GUIDE_SHA256)
+    configure_file(cmake/reipan_beforeyoubuild.rc.in
+        generated/reipan_beforeyoubuild.rc @ONLY)
+    list(APPEND APP_ICON_RESOURCE_WINDOWS
+        "${CMAKE_CURRENT_BINARY_DIR}/generated/reipan_beforeyoubuild.rc")
     configure_file(cmake/reipan_version.rc.in generated/reipan_version.rc @ONLY)
     list(APPEND APP_ICON_RESOURCE_WINDOWS "${CMAKE_CURRENT_BINARY_DIR}/generated/reipan_version.rc")
 endif()
@@ -121,6 +133,17 @@ add_custom_command(TARGET ReiPan POST_BUILD
             "${CMAKE_SOURCE_DIR}/resources"
             "$<TARGET_FILE_DIR:ReiPan>/resources"
 )
+
+if(WIN32)
+    add_custom_command(TARGET ReiPan POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory
+                "$<TARGET_FILE_DIR:ReiPan>/installer"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${REIPAN_BUILD_GUIDE}"
+                "$<TARGET_FILE_DIR:ReiPan>/installer/beforeyoubuild.md"
+        VERBATIM
+    )
+endif()
 
 # The RmlUi menus' documents, style sheets and images, deployed next to the
 # executable on every build -- the resources copy above only runs when the
