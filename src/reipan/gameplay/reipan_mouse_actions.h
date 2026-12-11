@@ -31,6 +31,9 @@ extern "C" {
  * 0's held buttons by PadReadFunc before it takes the edges. */
 u_short ReiPan_MouseActionPadBits(void);
 
+/* Whether the mouse emitted a queued press matching mask in this pad read. */
+int ReiPan_MouseActionSentPress(u_short mask);
+
 /* A release stays pending while the photo or another lock blocks lowering. */
 int ReiPan_MouseActionLowerRequested(void);
 

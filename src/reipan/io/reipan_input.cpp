@@ -1049,6 +1049,28 @@ int ReiPan_InputButtonHeld(int index)
     return s_suppressed == 0 ? held : 0;
 }
 
+int ReiPan_InputButtonGamepadOnly(int index)
+{
+    if (index < 0 || index >= REIPAN_PAD_BUTTON_COUNT || s_suppressed ||
+        s_gamepad == nullptr || (s_release_mask & (1u << index)) != 0 ||
+        ReiPan_MenuMouseHeld(index) != 0)
+        return 0;
+
+    EnsureBindings();
+    const bool *keys = SDL_GetKeyboardState(nullptr);
+    bool gamepad = false;
+    for (const ReiPan_InputSource &source : s_buttons[index].src)
+    {
+        if (!SourceHeldRaw(&source, keys))
+            continue;
+        if (source.kind == REIPAN_SRC_KEY)
+            return 0;
+        if (source.kind == REIPAN_SRC_PAD_BUTTON || source.kind == REIPAN_SRC_PAD_AXIS)
+            gamepad = true;
+    }
+    return gamepad ? 1 : 0;
+}
+
 unsigned char ReiPan_InputButtonPressure(int index)
 {
     if (!ReiPan_InputButtonHeld(index))

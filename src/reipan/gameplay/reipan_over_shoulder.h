@@ -123,8 +123,13 @@ float ReiPan_OverShoulderTurnLimit(void);
  * the stick is let go, so a cut never turns the player round. */
 int ReiPan_OverShoulderMoveYaw(float stock_yaw, int stick_held, float *yaw);
 
-/* PlyrFinderModeStart(): the viewfinder opens where this camera looked. */
-void ReiPan_OverShoulderFinderStart(float *facing, float *pitch);
+/* Query before PlyrTurnFlagClear(), only on a manual gamepad finder request.
+ * Non-zero: retain the player's horizontal facing and start the finder level. */
+int ReiPan_OverShoulderFinderKeepFacing(void);
+
+/* PlyrFinderModeStart(): takes the shoulder camera's yaw and pitch, or
+ * keeps the player's facing and queues a horizontal orbit sync at finder entry. */
+void ReiPan_OverShoulderFinderStart(float *facing, float *pitch, int keep_facing);
 
 /* The camera is inside the player's shoulder: leave her model out. */
 int ReiPan_OverShoulderHidePlayer(void);

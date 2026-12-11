@@ -54,6 +54,7 @@
 #include "system/pad/pad.h"             // pad_wrk
 #include "system/pad/pad_ctrl.h"        // pad_key, PAD_KEY_*, CheckPadTrgPlaySe, CheckPadNowPlaySe
 #include "reipan/gameplay/reipan_mouse_actions.h"
+#include "reipan/io/reipan_input.h"
 #include "reipan/gameplay/reipan_over_shoulder.h"   // PC: the over-the-shoulder camera
 #include "reipan/reipan_config.h"
 
@@ -854,6 +855,8 @@ int PlyrAnimeIsLookOff(void)
 // flags3 0x3f800 and statuses 1 / 3: into the viewfinder.
 // FF3 0x0023b000
 
+static void FinderModeStart(bool from_gamepad);
+
 void PlyrFinderStartCheck(void)
 {
     PLYR_WRK *plyr = ingame_wrk.plyr_wrk;
@@ -866,7 +869,14 @@ void PlyrFinderStartCheck(void)
         return;
 
     if (CheckPadTrgPlaySe(pad_key[PAD_KEY_FINDER], -1, 0))
-        PlyrFinderModeStart();
+    {
+        // Choose by the source of this raise, not the last device used for UI
+        // prompts. A queued mouse press or a simultaneous key takes priority.
+        const u_short mask = (u_short)pad_key[PAD_KEY_FINDER];
+        const bool from_gamepad = !ReiPan_MouseActionSentPress(mask) &&
+            ReiPan_InputButtonGamepadOnly(ReiPan_InputButtonForPadMask(mask));
+        FinderModeStart(from_gamepad);
+    }
 }
 
 // Into the viewfinder: the finder view centred, the photo mode's parts
@@ -878,6 +888,11 @@ void PlyrFinderStartCheck(void)
 
 void PlyrFinderModeStart(void)
 {
+    FinderModeStart(false);  // Scripted and other internal requests retain the original behavior.
+}
+
+static void FinderModeStart(bool from_gamepad)
+{
     PLYR_WRK *plyr = ingame_wrk.plyr_wrk;
     int       no;
     u_char    anime;
@@ -885,11 +900,11 @@ void PlyrFinderModeStart(void)
     if ((plyr->flags & PLYR_FLG_HOLD) != 0)
         return;
 
+    // Inspect the unmodified player flags before clearing the turn state.
+    const bool keep_facing = from_gamepad && ReiPan_OverShoulderFinderKeepFacing();
     PlyrTurnFlagClear();
     plyr->finder_pitch = 0.0f;
-    // PC: from the over-the-shoulder camera, the viewfinder opens on what it
-    // was looking at: the player turns that way and the view takes its pitch.
-    ReiPan_OverShoulderFinderStart(&plyr->rot[1], &plyr->finder_pitch);
+    ReiPan_OverShoulderFinderStart(&plyr->rot[1], &plyr->finder_pitch, keep_facing);
     plyr->finder_x     = 320.0f;
     plyr->finder_y     = 224.0f;
     plyr->hold_yaw     = plyr->rot[1];

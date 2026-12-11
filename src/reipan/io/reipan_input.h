@@ -129,6 +129,11 @@ void ReiPan_InputClearKeyboard(void);
 // 1 if logical button `index` (0..15) is currently held by any of its sources.
 int ReiPan_InputButtonHeld(int index);
 
+// True only when this logical button has a held gamepad binding and no held
+// keyboard binding in the current input sample. Does not use prompt/device
+// history or alter the button state. Ambiguous or unknown input returns 0.
+int ReiPan_InputButtonGamepadOnly(int index);
+
 // Stick axis `index` (0..3) as a PS2 0..255 value (127 = centred), taking
 // whichever of the analog axis and the selected digital axis shows the larger deflection.
 unsigned char ReiPan_InputStickValue(int index, int digital_index);

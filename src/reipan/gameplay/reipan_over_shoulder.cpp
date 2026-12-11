@@ -11,6 +11,7 @@
 #include "reipan/gameplay/reipan_over_shoulder.h"
 
 #include "graphics/graph3d/gra3d.h"             // gra3dGetCamera, gra3dcamSet*, gra3dApplyCamera
+#include "ingame/camera/map_camera.h"          // MapCamGetEventCameraFlg
 #include "ingame/ingame_wrk.h"                  // ingame_wrk.plyr_wrk
 #include "ingame/plyr/player.h"                 // PLYR_WRK, PLYR_MODE_*, PLYR_FLG_*
 #include "ingame/plyr/unit_ctl.h"               // GetStickRaw
@@ -224,6 +225,10 @@ int   g_resume_valid = 0;
 float g_resume_pos[3];
 float g_resume_facing = 0.0f;
 
+/* A character-facing raise can still show the shoulder camera for its anime.
+ * Keep the request only until the finder actually takes the screen. */
+const PLYR_WRK *g_finder_sync_owner = nullptr;
+
 ReiPan_OverShoulderDebug g_debug;
 
 float Clamp(float v, float lo, float hi)
@@ -408,6 +413,36 @@ float FreeShoulder(const float from[3], const float offset[3])
 }
 
 /* ---- orbit --------------------------------------------------------------- */
+
+void SyncFinderFacingOnEntry(const PLYR_WRK *plyr)
+{
+    if (g_finder_sync_owner == nullptr)
+        return;
+
+    // An interrupted raise, different player or special camera must not
+    // carry this request into a later shot.
+    if (!g_set.enabled || plyr != g_finder_sync_owner || plyr != g_pivot_owner ||
+        !g_was_active || !PlayerInHand(plyr) || plyr->mode != PLYR_MODE_NORMAL ||
+        plyr->status == 1 || plyr->status == 3 || plyr->status == 4 ||
+        MapCamGetEventCameraFlg() != 0)
+    {
+        g_finder_sync_owner = nullptr;
+        return;
+    }
+
+    const u_long hold = plyr->flags & PLYR_FLG_HOLD;
+    if (g_game_camera == REIPAN_OTS_CAM_MAP && hold == PLYR_FLG_400000)
+        return;
+
+    if (g_game_camera == REIPAN_OTS_CAM_FINDER && hold == PLYR_FLG_800000)
+    {
+        // The finder is already on screen. Align the remembered horizontal
+        // orbit with the player's facing without changing the raise anime,
+        // the resume checks or the stock blend when the finder is lowered.
+        g_yaw = Wrap(plyr->rot[1]);
+    }
+    g_finder_sync_owner = nullptr;
+}
 
 int CanResume(const PLYR_WRK *plyr)
 {
@@ -960,6 +995,7 @@ void ReiPan_OverShoulderSetEnabled(int enabled)
     g_set.enabled = enabled;
     if (!enabled)
     {
+        g_finder_sync_owner = nullptr;
         g_movement = {};
         g_active = 0;
         g_was_active = 0;
@@ -1035,6 +1071,8 @@ void ReiPan_OverShoulderCameraCtrl(void)
     g_debug.guiding = 0;
     g_debug.game_camera = g_game_camera;
     g_ctrl_tick = GetSysWrk()->count;
+
+    SyncFinderFacingOnEntry(plyr);
 
     /* Each change of the game's camera while this one is on, in the log, so
      * a place where it does not take over can be told apart from the rest. */
@@ -1260,10 +1298,28 @@ int ReiPan_OverShoulderMoveYaw(float stock_yaw, int stick_held, float *yaw)
     return 1;
 }
 
-void ReiPan_OverShoulderFinderStart(float *facing, float *pitch)
+int ReiPan_OverShoulderFinderKeepFacing(void)
 {
+    const PLYR_WRK *plyr = Player();
+    // PlayerMain precedes CameraMain.  The previous camera sample must still
+    // belong to this player, and an event may have started in this tick.
+    return g_set.enabled && g_active &&
+           g_game_camera == REIPAN_OTS_CAM_MAP && plyr != nullptr &&
+           g_pivot_owner == plyr && GetSysWrk()->count - g_ctrl_tick <= 1u &&
+           MapCamGetEventCameraFlg() == 0 && FreeToWalk(plyr);
+}
+
+void ReiPan_OverShoulderFinderStart(float *facing, float *pitch, int keep_facing)
+{
+    g_finder_sync_owner = nullptr;
     if (!g_set.enabled || !g_active || facing == nullptr || pitch == nullptr)
     {
+        return;
+    }
+    if (keep_facing)
+    {
+        *pitch = 0.0f;
+        g_finder_sync_owner = Player();
         return;
     }
     *facing = g_yaw;
