@@ -25,7 +25,11 @@ constexpr std::string_view Translate(std::string_view text)
     return text;
 }
 
+#if defined(_MSC_VER) && !defined(__clang__) && _MSC_VER < 1930
+constexpr const char *UiText(const char *text)
+#else
 consteval const char *UiText(const char *text)
+#endif
 {
     return Translate(text).data();
 }
